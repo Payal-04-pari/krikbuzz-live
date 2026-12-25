@@ -1,0 +1,154 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  fan
+  admin
+}
+
+enum MatchStatus {
+  scheduled
+  live
+  completed
+}
+
+enum PredictionBucket {
+  B_0_5   @map("0-5")
+  B_6_10  @map("6-10")
+  B_11_P  @map("11+")
+}
+
+enum ExtraType {
+  none
+  wide
+  no_ball
+  bye
+  leg_bye
+}
+
+model User {
+  id           String        @id @default(cuid())
+  email        String        @unique
+  name         String
+  passwordHash String
+  role         Role          @default(fan)
+  createdAt    DateTime      @default(now())
+  predictions  Prediction[]
+  chatMessages ChatMessage[]
+}
+
+model Match {
+  id               String           @id
+  title            String
+  series           String           @default("T20 International")
+  venue            String
+  format           String           @default("T20")
+  oversPerInnings  Int              @default(20)
+  status           MatchStatus      @default(live)
+  teamA            String
+  teamAShort       String
+  teamB            String
+  teamBShort       String
+  tossWinner       String
+  tossDecision     String
+  currentInnings   Int              @default(1)
+  lastSeq          Int              @default(0)
+  loopCount        Int              @default(1)
+  target           Int?
+  resultText       String?
+  simulatorRunning Boolean          @default(false)
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  balls            Ball[]
+  predictions      Prediction[]
+  chatMessages     ChatMessage[]
+  inningsSummaries InningsSummary[]
+}
+
+model Ball {
+  id           String    @id @default(cuid())
+  matchId      String
+  match        Match     @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  seq          Int
+  innings      Int
+  over         Int
+  ballInOver   Int
+  isLegal      Boolean
+  batsman      String
+  nonStriker   String
+  bowler       String
+  battingTeam  String
+  bowlingTeam  String
+  runsBat      Int       @default(0)
+  runsExtra    Int       @default(0)
+  totalRuns    Int       @default(0)
+  extraType    ExtraType @default(none)
+  isWicket     Boolean   @default(false)
+  wicketType   String?
+  dismissed    String?
+  isBoundary   Boolean   @default(false)
+  scoreAfter   Int
+  wicketsAfter Int
+  legalBalls   Int
+  commentary   String?
+  commentaryBy String?
+  eventLabel   String
+  createdAt    DateTime  @default(now())
+
+  @@unique([matchId, seq])
+  @@index([matchId, innings, over])
+}
+
+model Prediction {
+  id           String           @id @default(cuid())
+  matchId      String
+  match        Match            @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId       String
+  user         User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  innings      Int
+  over         Int
+  bucket       PredictionBucket
+  actualRuns   Int?
+  actualBucket PredictionBucket?
+  points       Int?
+  settled      Boolean          @default(false)
+  createdAt    DateTime         @default(now())
+
+  @@unique([matchId, userId, innings, over])
+  @@index([matchId, innings, over])
+  @@index([matchId, userId])
+}
+
+model ChatMessage {
+  id        String   @id @default(cuid())
+  matchId   String
+  match     Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userName  String
+  userRole  Role     @default(fan)
+  text      String
+  moderated Boolean  @default(true)
+  createdAt DateTime @default(now())
+
+  @@index([matchId, createdAt])
+}
+
+model InningsSummary {
+  id         String   @id @default(cuid())
+  matchId    String
+  match      Match    @relation(fields: [matchId], references: [id], onDelete: Cascade)
+  innings    Int
+  summary    String
+  highlights Json
+  provider   String   @default("gemini")
+  createdAt  DateTime @default(now())
+
+  @@unique([matchId, innings])
+}
